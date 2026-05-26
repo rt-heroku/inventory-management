@@ -8,6 +8,16 @@
     <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
     <div v-else-if="error" class="error">{{ error }}</div>
     <div v-else>
+      <div class="tab-toggle">
+        <button :class="['tab-btn', { active: activeTab === 'all' }]" @click="activeTab = 'all'">
+          All Orders
+        </button>
+        <button :class="['tab-btn', { active: activeTab === 'restocking' }]" @click="activeTab = 'restocking'">
+          Restocking Orders
+        </button>
+      </div>
+
+      <div v-if="activeTab === 'all'">
       <div class="stats-grid">
         <div class="stat-card success">
           <div class="stat-label">{{ t('status.delivered') }}</div>
@@ -74,18 +84,62 @@
           </table>
         </div>
       </div>
+      </div>
+
+      <div v-if="activeTab === 'restocking'">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">Restocking Orders ({{ restockingOrders.length }})</h3>
+          </div>
+          <div class="table-container">
+            <table class="orders-table restocking-table">
+              <thead>
+                <tr>
+                  <th class="col-order-number">Order #</th>
+                  <th class="col-items">Items</th>
+                  <th class="col-value">Total Value</th>
+                  <th class="col-date">Order Date</th>
+                  <th class="col-date">Expected Delivery</th>
+                  <th class="col-status">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="restockingOrders.length === 0">
+                  <td colspan="6" class="empty-state">
+                    No restocking orders submitted yet. Go to the <router-link to="/restocking">Restocking tab</router-link> to create one.
+                  </td>
+                </tr>
+                <tr v-for="order in restockingOrders" :key="order.id">
+                  <td class="col-order-number"><strong>{{ order.order_number }}</strong></td>
+                  <td class="col-items">{{ order.items.length }} item{{ order.items.length !== 1 ? 's' : '' }}</td>
+                  <td class="col-value"><strong>{{ currencySymbol }}{{ order.total_value.toLocaleString() }}</strong></td>
+                  <td class="col-date">{{ formatDate(order.order_date) }}</td>
+                  <td class="col-date">{{ formatDate(order.expected_delivery) }}</td>
+                  <td class="col-status">
+                    <span :class="['badge', getOrderStatusClass(order.status)]">
+                      {{ t(`status.${order.status.toLowerCase()}`) }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script>
 import { ref, onMounted, watch, computed } from 'vue'
+import { RouterLink } from 'vue-router'
 import { api } from '../api'
 import { useFilters } from '../composables/useFilters'
 import { useI18n } from '../composables/useI18n'
 
 export default {
   name: 'Orders',
+  components: { RouterLink },
   setup() {
     const { t, currentCurrency, translateProductName, translateCustomerName } = useI18n()
 
@@ -95,6 +149,11 @@ export default {
     const loading = ref(true)
     const error = ref(null)
     const orders = ref([])
+    const activeTab = ref('all')
+
+    const restockingOrders = computed(() => {
+      return orders.value.filter(o => o.order_type === 'restocking')
+    })
 
     // Use shared filters
     const {
@@ -160,6 +219,8 @@ export default {
       loading,
       error,
       orders,
+      activeTab,
+      restockingOrders,
       getOrdersByStatus,
       getOrderStatusClass,
       formatDate,
@@ -275,5 +336,52 @@ export default {
 .item-meta {
   font-size: 0.813rem;
   color: #64748b;
+}
+
+.tab-toggle {
+  display: flex;
+  gap: 0;
+  margin-bottom: 1.5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  width: fit-content;
+}
+
+.tab-btn {
+  padding: 0.625rem 1.25rem;
+  background: white;
+  border: none;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #64748b;
+  transition: all 0.15s;
+}
+
+.tab-btn:not(:last-child) {
+  border-right: 1px solid #e2e8f0;
+}
+
+.tab-btn.active {
+  background: #2563eb;
+  color: white;
+}
+
+.tab-btn:hover:not(.active) {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 2rem;
+  color: #64748b;
+  font-size: 0.875rem;
+}
+
+.restocking-table {
+  table-layout: fixed;
+  width: 100%;
 }
 </style>
