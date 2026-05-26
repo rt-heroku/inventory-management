@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional
 from pydantic import BaseModel
+from datetime import datetime, timedelta
 from mock_data import inventory_items, orders, demand_forecasts, backlog_items, spending_summary, monthly_spending, category_spending, recent_transactions, purchase_orders
 
 app = FastAPI(title="Factory Inventory Management System")
@@ -80,6 +81,12 @@ class Order(BaseModel):
     actual_delivery: Optional[str] = None
     warehouse: Optional[str] = None
     category: Optional[str] = None
+    order_type: Optional[str] = None  # "restocking" for submitted restocking orders
+
+class CreateRestockingOrderRequest(BaseModel):
+    items: List[dict]  # [{sku, name, quantity, unit_price}, ...]
+    warehouse: str
+    category: str
 
 class DemandForecast(BaseModel):
     id: str
@@ -160,6 +167,27 @@ def get_order(order_id: str):
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
     return order
+
+@app.post("/api/orders", response_model=Order, status_code=201)
+def create_restocking_order(request: CreateRestockingOrderRequest):
+    """Submit a new restocking order; appears in Orders tab under Restocking Orders."""
+    next_id = str(max(int(o["id"]) for o in orders) + 1)
+    order_date = datetime.now()
+    new_order = {
+        "id": next_id,
+        "order_number": f"RST-{order_date.year}-{int(next_id):04d}",
+        "customer": "Internal Restocking",
+        "items": request.items,
+        "status": "Processing",
+        "order_date": order_date.isoformat(),
+        "expected_delivery": (order_date + timedelta(days=14)).isoformat(),
+        "total_value": round(sum(i["quantity"] * i["unit_price"] for i in request.items), 2),
+        "warehouse": request.warehouse,
+        "category": request.category,
+        "order_type": "restocking",
+    }
+    orders.append(new_order)
+    return new_order
 
 @app.get("/api/demand", response_model=List[DemandForecast])
 def get_demand_forecasts():
